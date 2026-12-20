@@ -6,10 +6,10 @@ WorldPol rattache les publications sur X, Bluesky, Facebook et Instagram aux res
 
 ## Installation
 
-Le client fonctionne avec Python 3.10 ou une version ultérieure et sa bibliothèque standard. Si vous avez accès au dépôt, installez le client dans l’environnement de votre projet.
+Le client fonctionne avec Python 3.10 ou une version ultérieure et sa bibliothèque standard. Installez le client dans l’environnement de votre projet.
 
 ```sh
-git clone git@github.com:antoinelemor/world-pol-python.git
+git clone https://github.com/antoinelemor/world-pol-python.git
 cd world-pol-python
 python -m pip install .
 ```

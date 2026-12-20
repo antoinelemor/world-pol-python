@@ -6,10 +6,10 @@ WorldPol links posts on X, Bluesky, Facebook and Instagram to public officials a
 
 ## Installation
 
-Python 3.10 or later is required. The client uses only the standard library. With repository access, install it in your project environment.
+Python 3.10 or later is required. The client uses only the standard library. Install it in your project environment.
 
 ```sh
-git clone git@github.com:antoinelemor/world-pol-python.git
+git clone https://github.com/antoinelemor/world-pol-python.git
 cd world-pol-python
 python -m pip install .
 ```
