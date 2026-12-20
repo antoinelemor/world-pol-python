@@ -1,12 +1,12 @@
-# WorldPol for Python
+# [![WorldPol for Python](docs/worldpol-python.svg)](https://world-pol.com/?lang=en)
 
-[Français](README.fr.md) · [API reference](https://world-pol.com/api/v1?lang=en) · [Access](https://world-pol.com/acces?lang=en)
+[Français](README.fr.md) · [API guide](https://world-pol.com/api/v1?lang=en) · [Request a key](https://world-pol.com/acces?lang=en#api) · [R client](https://github.com/antoinelemor/world-pol-R)
 
-WorldPol links posts on X, Bluesky, Facebook and Instagram to public officials and international organisations. The Python client queries the directory and the posts using the same country and institution codes.
+Each day, WorldPol collects and archives posts by political leaders, legislators and international organisations on X, Bluesky, Facebook and Instagram. The Python client lets you follow the same person across platforms and identify the office they hold and the constituency they represent.
 
-## Installation
+## Install the client
 
-Python 3.10 or later is required. The client uses only the standard library. Install it in your project environment.
+Use Python 3.10 or later. The client needs only the standard library. In your project’s virtual environment, run these commands.
 
 ```sh
 git clone https://github.com/antoinelemor/world-pol-python.git
@@ -14,80 +14,119 @@ cd world-pol-python
 python -m pip install .
 ```
 
-Your WorldPol API key is separate from the passkey used on the website. Set `WORLDPOL_API_KEY` in your environment using a secrets manager. In an interactive session, you can also pass `key=getpass.getpass()` after importing `getpass`. Keep the key out of scripts, notebooks and shared output.
+**API access.** Choose an API tier when you [apply for access](https://world-pol.com/acces?lang=en#api). If you already use WorldPol, [request a key for your account](https://world-pol.com/confidentialite?lang=en&reason=api#contact). Your website passkey is for signing in. The client uses a separate API key.
+
+Use a secrets manager to set `WORLDPOL_API_KEY` before starting Python. In an interactive session, you can also use `from getpass import getpass` and replace `WorldPol()` below with `WorldPol(key=getpass())`. Keep the key out of scripts, notebooks and shared files.
+
+## Read the latest posts
+
+This query retrieves the five most recent posts in the database by members of the National Assembly of Québec, across all four platforms.
 
 ```python
 from worldpol_client import WorldPol
 
 api = WorldPol()
-access = api.me()
-print(access["tier"], access["used_today"], access["daily"], access["page_size"])
+recent = api.posts(institution="QC", limit=5)
+
+for post in recent:
+    print(post["posted_at"], post["platform"], post["kind"])
+    print(post["text"], post["url"])
 ```
 
-## What do members of the Canadian House of Commons post?
+Each page holds a list of dictionaries in `recent.data`. Check `truncated` before analysing the text. The source link in `url` is available when WorldPol can identify the original post.
 
-Look up the institution first. `country="CA"` selects Canada, while `institution="CA"` selects the Canadian House of Commons. A person’s `id` in the directory is the `person_id` on their posts.
+## Find an institution or a member
+
+Use `country="CA"` to list institutions in Canada. Use `institution="CA"` for the House of Commons and `institution="QC"` for the National Assembly of Québec.
 
 ```python
 for institution in api.institutions(country="CA"):
     print(institution["id"], institution["name_en"])
 
-people = api.people(institution="CA", limit=10)
-if people.data:
-    person = people.data[0]
-    print(person["name"], person["platforms"])
-    for post in api.posts(person_id=person["id"]):
-        print(post["posted_at"], post["platform"], post["url"])
+members = api.people(institution="QC", limit=10)
+if members.data:
+    member = members.data[0]
+    print(member["name"], member["district"], member["platforms"])
+    for post in api.posts(person_id=member["id"], platform="bluesky"):
+        print(post["posted_at"], post["text"])
 ```
 
-Count posts by platform for the previous seven complete UTC days. This example reads at most five pages and reports whether there is more to collect.
+A directory entry’s `id` is the `person_id` on its posts. Use these two fields to join the data, even when the account names differ across platforms.
+
+## Count posts by platform
+
+How often did members of the Assembly post on each platform over the past seven complete days? The dates refer to publication time in UTC. Both dates are inclusive.
 
 ```python
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
+access = api.me()
 today = datetime.now(timezone.utc).date()
-filters = dict(institution="CA", since=today - timedelta(days=7),
-               until=today - timedelta(days=1), limit=access["page_size"])
+filters = dict(
+    institution="QC",
+    since=today - timedelta(days=7),
+    until=today - timedelta(days=1),
+    limit=access["page_size"],
+)
+
 counts = Counter()
 for page in api.pages("posts", max_pages=5, **filters):
     counts.update(post["platform"] for post in page)
-    resume = page.next_cursor
+    cursor = page.next_cursor
 
 print(counts)
-if resume is not None:
+if cursor is not None:
     print("Partial count. More pages are available.")
-    # Resume later with api.pages("posts", cursor=resume, **filters).
 ```
 
-## Query options
+**When is the count complete?** The example stops after five pages or when it reaches the end. If `cursor` has a value, keep your counts and resume with `api.pages("posts", cursor=cursor, max_pages=5, **filters)` using the same account. Stop when `page.next_cursor` is `None`.
 
-| Method | Result |
+The count includes replies, quotes and reposts. To count only original posts, select rows where `post["kind"] == "post"`. Coverage varies across countries and platforms. See the [collection method](https://world-pol.com/methode?lang=en) and [access terms](https://world-pol.com/conditions?lang=en#api).
+
+## Read the results
+
+| Field | Meaning |
 | --- | --- |
-| `me()` | Current tier, request limits, usage and expiry |
-| `institutions()` | Codes, bilingual names and directory counts |
-| `people()` | People and organisations, offices and platforms |
-| `posts()` | Posts, source links, timestamps and available metrics |
+| `posted_at` | When the author published the post |
+| `collected_at` | When WorldPol first collected it |
+| `updated_at` | When WorldPol last measured engagement, if available |
+| `likes`, `replies`, `reposts`, `quotes`, `views` | A measured zero is `0`. A missing measurement is `None`. |
 
-All three lists accept `country`, `institution`, `limit` and `cursor`. Filters apply together. `posts()` also accepts `person_id`, `platform` (`x`, `bluesky`, `facebook`, `instagram`), `since` and `until` (inclusive UTC dates as `date` or `YYYY-MM-DD`). A page holds 20 records by default. `page.data` is a list of dictionaries. To resume, save `page.next_cursor` with the filters and use the same account. A value of `None` marks the last page.
+`institutions()`, `people()` and `posts()` accept `country`, `institution`, `limit` and `cursor`. All filters apply together. For posts, you can also specify `person_id`, `platform` (`x`, `bluesky`, `facebook`, `instagram`), `since` and `until` (a `date` or `YYYY-MM-DD`). See the [OpenAPI schema](https://world-pol.com/api/v1/openapi.json?lang=en) for all fields.
 
-A missing metric is `None`. A measured zero is `0`. Check `truncated` before analysing the text. Collection coverage varies by country and platform. Consult the [method](https://world-pol.com/methode?lang=en) and [access terms](https://world-pol.com/conditions?lang=en) when reporting results.
+## Check your limits
 
-## Errors and quotas
+`api.me()` reports your tier, expiry date and request limits. Each page uses one request. Checking your access also counts towards `used_today`. The daily count resets at midnight UTC. Pages default to 20 records and can hold up to `page_size` records.
 
-Each page uses a request. The client does not follow redirects or retry automatically. The socket timeout defaults to 30 seconds. Change it with `WorldPol(timeout=60)`.
+```python
+access = api.me()
+print(access["tier"], access["expires_at"])
+print(access["daily"] - access["used_today"], "requests left today")
+print(access["per_minute"], "requests per minute")
+```
+
+<details>
+<summary>Handle errors and resume a query</summary>
 
 ```python
 from worldpol_client import RateLimitError, WorldPolError
 
 try:
-    page = api.posts(country="CA", platform="bluesky")
+    page = api.posts(institution="QC", limit=5)
 except RateLimitError as error:
     print("Quota reached. Retry delay in seconds", error.retry_after)
 except WorldPolError as error:
-    print(error.status, error.code)
+    print(error.status, error.code, error.retry_after)
 ```
 
-HTTP 400 indicates invalid filters, page size or cursor. For 401, verify the key and its expiry. For 429 or 503, check `retry_after` and resume from the last saved cursor when permitted. A missing delay or HTTP status is `None`.
+- **400** · Check the filters, dates, cursor and page size.
+- **401** · Check that your API key is active and has not expired.
+- **429** · You have reached a request limit. Wait before resuming.
+- **503** · The service is temporarily unavailable. Try again later.
 
-Run the offline tests after installation with `python -m unittest discover -s tests`.
+For 429 and 503, respect `retry_after` in seconds when supplied. A missing delay or status is `None`. The client does not retry automatically or follow redirects. The default socket timeout is 30 seconds. To change it, use `WorldPol(timeout=60)`.
+
+</details>
+
+Run the offline tests in the repository with `python -m unittest discover -s tests`.

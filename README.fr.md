@@ -1,12 +1,12 @@
-# WorldPol pour Python
+# [![WorldPol pour Python](docs/worldpol-python.svg)](https://world-pol.com/?lang=fr)
 
-[English](README.md) · [Documentation de l’API](https://world-pol.com/api/v1?lang=fr) · [Demander un accès](https://world-pol.com/acces?lang=fr)
+[English](README.md) · [Guide de l’API](https://world-pol.com/api/v1?lang=fr) · [Demander une clé](https://world-pol.com/acces?lang=fr#api) · [Client R](https://github.com/antoinelemor/world-pol-R/blob/main/README.fr.md)
 
-WorldPol rattache les publications sur X, Bluesky, Facebook et Instagram aux responsables politiques et aux organisations internationales qui en sont les auteurs. Le répertoire et les publications partagent les mêmes codes de pays et d’institution.
+WorldPol recueille et conserve chaque jour les publications des responsables politiques et des organisations internationales sur X, Bluesky, Facebook et Instagram. Le client Python permet de retrouver les publications d’une même personne sur plusieurs réseaux et de les rattacher à son mandat et, le cas échéant, à sa circonscription.
 
-## Installation
+## Installer le client
 
-Le client fonctionne avec Python 3.10 ou une version ultérieure et sa bibliothèque standard. Installez le client dans l’environnement de votre projet.
+Le client utilise uniquement la bibliothèque standard de Python (version 3.10 ou ultérieure). Exécutez ces commandes dans l’environnement virtuel de votre projet.
 
 ```sh
 git clone https://github.com/antoinelemor/world-pol-python.git
@@ -14,80 +14,119 @@ cd world-pol-python
 python -m pip install .
 ```
 
-La clé API est distincte de la clé d’accès qui sert à vous connecter au site. Utilisez votre gestionnaire de secrets pour renseigner la variable d’environnement `WORLDPOL_API_KEY`. Dans une session interactive, vous pouvez aussi utiliser `key=getpass.getpass()` après avoir importé `getpass`. Ne copiez jamais votre clé dans un script, un carnet ou un résultat partagé.
+**Accès à l’API.** Choisissez un palier lors de votre [demande d’accès](https://world-pol.com/acces?lang=fr#api). Si vous avez déjà un compte, [demandez une clé pour ce compte](https://world-pol.com/confidentialite?lang=fr&reason=api#contact). Votre clé d’accès sert à vous connecter au site. Le client utilise une clé d’API distincte.
+
+Avant de lancer Python, utilisez votre gestionnaire de secrets pour définir la variable d’environnement `WORLDPOL_API_KEY`. Pour saisir la clé sans l’afficher dans une session interactive, exécutez `from getpass import getpass`, puis remplacez `WorldPol()` par `WorldPol(key=getpass())`. Gardez votre clé hors des scripts, des carnets et des fichiers partagés.
+
+## Lire les dernières publications
+
+Cette requête renvoie les cinq dernières publications des membres de l’Assemblée nationale du Québec recensées par WorldPol, tous réseaux confondus.
 
 ```python
 from worldpol_client import WorldPol
 
 api = WorldPol()
-acces = api.me()
-print(acces["tier"], acces["used_today"], acces["daily"], acces["page_size"])
+publications = api.posts(institution="QC", limit=5)
+
+for publication in publications:
+    print(publication["posted_at"], publication["platform"], publication["kind"])
+    print(publication["text"], publication["url"])
 ```
 
-## Que publient les membres de la Chambre des communes du Canada ?
+Chaque page contient une liste de dictionnaires, ici dans `publications.data`. Vérifiez le champ `truncated` avant d’analyser le texte. Le champ `url` donne le lien vers la publication d’origine lorsqu’il est disponible.
 
-Le filtre `country="CA"` sélectionne le Canada. Le filtre `institution="CA"` cible la Chambre des communes. Le champ `id` d’une personne dans le répertoire correspond au champ `person_id` de ses publications.
+## Retrouver une institution ou une personne
+
+Le filtre `country="CA"` permet de consulter la liste des institutions canadiennes. Le filtre `institution="CA"` désigne la Chambre des communes et `institution="QC"`, l’Assemblée nationale du Québec.
 
 ```python
 for institution in api.institutions(country="CA"):
     print(institution["id"], institution["name_fr"])
 
-personnes = api.people(institution="CA", limit=10)
-if personnes.data:
-    personne = personnes.data[0]
-    print(personne["name"], personne["platforms"])
-    for publication in api.posts(person_id=personne["id"]):
-        print(publication["posted_at"], publication["platform"], publication["url"])
+membres = api.people(institution="QC", limit=10)
+if membres.data:
+    membre = membres.data[0]
+    print(membre["name"], membre["district"], membre["platforms"])
+    for publication in api.posts(person_id=membre["id"], platform="bluesky"):
+        print(publication["posted_at"], publication["text"])
 ```
 
-Pour compter les publications par réseau, cet exemple retient les sept dernières journées complètes en temps universel (UTC). Il lit cinq pages au maximum et indique si le décompte est partiel.
+L’identifiant `id` d’une personne dans le répertoire correspond au champ `person_id` de ses publications. Ces deux champs permettent de croiser les données même si la personne utilise des noms de compte différents selon les réseaux.
+
+## Compter les publications par réseau
+
+Combien de fois les membres de l’Assemblée ont-ils publié sur chaque réseau au cours des sept dernières journées complètes ? Les dates correspondent aux jours de publication en temps universel (UTC). Le premier et le dernier jour sont inclus.
 
 ```python
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
+acces = api.me()
 jour = datetime.now(timezone.utc).date()
-filtres = dict(institution="CA", since=jour - timedelta(days=7),
-               until=jour - timedelta(days=1), limit=acces["page_size"])
-total = Counter()
-for page in api.pages("posts", max_pages=5, **filtres):
-    total.update(publication["platform"] for publication in page)
-    suite = page.next_cursor
+filtres = dict(
+    institution="QC",
+    since=jour - timedelta(days=7),
+    until=jour - timedelta(days=1),
+    limit=acces["page_size"],
+)
 
-print(total)
-if suite is not None:
-    print("Décompte partiel. La période compte d’autres publications.")
-    # Pour poursuivre, utilisez api.pages("posts", cursor=suite, **filtres).
+totaux = Counter()
+for page in api.pages("posts", max_pages=5, **filtres):
+    totaux.update(publication["platform"] for publication in page)
+    curseur = page.next_cursor
+
+print(totaux)
+if curseur is not None:
+    print("Décompte partiel. Il reste des pages à consulter.")
 ```
 
-## Paramètres
+**Quand le décompte est-il complet ?** L’exemple lit au plus cinq pages. Si `curseur` contient une valeur, conservez vos totaux et poursuivez avec `api.pages("posts", cursor=curseur, max_pages=5, **filtres)` en utilisant le même compte. La dernière page renvoie `None` dans `page.next_cursor`.
 
-| Méthode | Résultat |
+Le décompte inclut les réponses, les citations et les republications. Pour compter uniquement les publications originales, retenez les lignes où `publication["kind"] == "post"`. La couverture varie selon les pays et les réseaux. Consultez la [méthode](https://world-pol.com/methode?lang=fr) et les [conditions d’accès](https://world-pol.com/conditions?lang=fr#api).
+
+## Lire les résultats
+
+| Champ | Signification |
 | --- | --- |
-| `me()` | Niveau d’accès, quotas, utilisation et date d’expiration |
-| `institutions()` | Codes, noms bilingues et effectifs au répertoire |
-| `people()` | Personnes et organisations, mandats et réseaux |
-| `posts()` | Publications, liens, dates et mesures disponibles |
+| `posted_at` | Date et heure de publication |
+| `collected_at` | Premier relevé de la publication par WorldPol |
+| `updated_at` | Dernier relevé des interactions, le cas échéant |
+| `likes`, `replies`, `reposts`, `quotes`, `views` | Un zéro observé vaut `0`. Une mesure absente vaut `None`. |
 
-Les trois listes acceptent `country`, `institution`, `limit` et `cursor`. Les filtres se cumulent. La méthode `posts()` accepte aussi `person_id`, `platform` (`x`, `bluesky`, `facebook`, `instagram`), `since` et `until` (dates UTC inclusives au format `AAAA-MM-JJ` ou objets `date`). Par défaut, chaque page contient au plus 20 résultats. La liste des dictionnaires se trouve dans `page.data`. Enregistrez `page.next_cursor` et vos filtres pour reprendre la collecte avec le même compte. La valeur `None` indique la dernière page.
+Les méthodes `institutions()`, `people()` et `posts()` acceptent `country`, `institution`, `limit` et `cursor`. Les filtres se cumulent. Pour les publications, vous pouvez aussi préciser `person_id`, `platform` (`x`, `bluesky`, `facebook`, `instagram`), `since` et `until` (objet `date` ou date au format `AAAA-MM-JJ`). Le [schéma OpenAPI](https://world-pol.com/api/v1/openapi.json?lang=fr) décrit tous les champs.
 
-Une mesure absente prend la valeur `None`. Un zéro observé prend la valeur `0`. Le champ `truncated` indique si le texte est incomplet. La couverture varie selon les pays et les réseaux. Consultez la [méthode](https://world-pol.com/methode?lang=fr) et les [conditions d’accès](https://world-pol.com/conditions?lang=fr) avant de diffuser vos résultats.
+## Consulter ses quotas
 
-## Quotas et erreurs
+La méthode `api.me()` indique votre palier, la date d’expiration de la clé et vos quotas. Chaque page compte pour une requête. Le compteur `used_today` inclut la consultation du quota et revient à zéro à minuit UTC. Par défaut, chaque page contient au plus 20 résultats. Le champ `page_size` indique la taille maximale autorisée pour votre palier.
 
-Chaque page utilise une requête. Le client ne suit aucune redirection et ne répète aucune requête automatiquement. Le délai d’attente réseau est de 30 secondes par défaut. Pour le modifier, utilisez par exemple `WorldPol(timeout=60)`.
+```python
+acces = api.me()
+print(acces["tier"], acces["expires_at"])
+print(acces["daily"] - acces["used_today"], "requêtes restantes aujourd’hui")
+print(acces["per_minute"], "requêtes par minute")
+```
+
+<details>
+<summary>Comprendre une erreur et reprendre une requête</summary>
 
 ```python
 from worldpol_client import RateLimitError, WorldPolError
 
 try:
-    page = api.posts(country="CA", platform="bluesky")
+    page = api.posts(institution="QC", limit=5)
 except RateLimitError as erreur:
     print("Quota atteint. Délai en secondes", erreur.retry_after)
 except WorldPolError as erreur:
-    print(erreur.status, erreur.code)
+    print(erreur.status, erreur.code, erreur.retry_after)
 ```
 
-Le code HTTP 400 signale un problème de filtre, de taille de page ou de curseur. Pour une erreur 401, vérifiez la clé et sa date d’expiration. Pour une erreur 429 ou 503, consultez `retry_after` et reprenez au dernier curseur enregistré une fois le délai écoulé. Un délai ou un statut HTTP absent prend la valeur `None`.
+- **400** · Vérifiez les filtres, les dates, le curseur et la taille de la page.
+- **401** · Vérifiez que votre clé d’API est active et toujours valide.
+- **429** · Vous avez atteint un quota. Patientez avant de reprendre la requête.
+- **503** · Le service est temporairement indisponible. Réessayez plus tard.
 
-Après l’installation, lancez les tests hors ligne avec `python -m unittest discover -s tests`.
+Pour les codes 429 et 503, respectez le délai `retry_after` en secondes lorsqu’il est indiqué. Un délai ou un statut absent vaut `None`. Le client ne répète aucune requête automatiquement et ne suit aucune redirection. Le délai d’attente réseau est de 30 secondes par défaut. Pour le modifier, utilisez `WorldPol(timeout=60)`.
+
+</details>
+
+Après l’installation, lancez les tests hors ligne dans le répertoire du projet avec `python -m unittest discover -s tests`.
