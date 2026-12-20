@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "world-pol-python"
+version = "1.0.0"
+authors = [{name = "Antoine Lemor"}]
+description = "WorldPol research API client for Python"
+readme = "README.md"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = []
+classifiers = [
+    "Private :: Do Not Upload",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+]
+
+[project.urls]
+Homepage = "https://world-pol.com/"
+Documentation = "https://world-pol.com/api/v1?lang=en"
+Repository = "https://github.com/antoinelemor/world-pol-python"
+
+[tool.setuptools.package-data]
+worldpol_client = ["py.typed"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
