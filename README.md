@@ -2,7 +2,7 @@
 
 [Français](README.fr.md) · [API guide](https://world-pol.com/api/v1?lang=en) · [Request a key](https://world-pol.com/acces?lang=en#api) · [R client](https://github.com/antoinelemor/world-pol-R)
 
-Each day, WorldPol collects and archives posts by political leaders, legislators and international organisations on X, Bluesky, Facebook and Instagram. The Python client lets you follow the same person across platforms and identify the office they hold and the constituency they represent.
+Each day, WorldPol collects and archives posts by political leaders, legislators and international organisations on X, Bluesky, Facebook, Instagram, VK and Telegram, as well as articles from official sites and personal websites. The Python client lets you follow the same person across platforms and identify the office they hold and the constituency they represent.
 
 ## Install the client
 
@@ -20,7 +20,7 @@ Use a secrets manager to set `WORLDPOL_API_KEY` before starting Python. In an in
 
 ## Read the latest posts
 
-This query retrieves the five most recent posts in the database by members of the National Assembly of Québec, across all four platforms.
+This query retrieves the five most recent posts in the database by members of the National Assembly of Québec, across all platforms.
 
 ```python
 from worldpol_client import WorldPol
@@ -93,7 +93,7 @@ The count includes replies, quotes and reposts. To count only original posts, se
 | `updated_at` | When WorldPol last measured engagement, if available |
 | `likes`, `replies`, `reposts`, `quotes`, `views` | A measured zero is `0`. A missing measurement is `None`. |
 
-`institutions()`, `people()` and `posts()` accept `country`, `institution`, `limit` and `cursor`. All filters apply together. For posts, you can also specify `person_id`, `platform` (`x`, `bluesky`, `facebook`, `instagram`), `since` and `until` (a `date` or `YYYY-MM-DD`). See the [OpenAPI schema](https://world-pol.com/api/v1/openapi.json?lang=en) for all fields.
+`institutions()`, `people()` and `posts()` accept `country`, `institution`, `limit` and `cursor`. All filters apply together. For posts, you can also specify `person_id`, `platform` (`x`, `bluesky`, `facebook`, `instagram`, `vk`, `telegram`, `official`, `website`), `since` and `until` (a `date` or `YYYY-MM-DD`). With `official`, posts are articles that official sites publish about a leader; with `website`, they are articles from an elected official’s personal website. See the [OpenAPI schema](https://world-pol.com/api/v1/openapi.json?lang=en) for all fields.
 
 ## Check your limits
 

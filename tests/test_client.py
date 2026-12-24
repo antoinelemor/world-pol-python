@@ -97,6 +97,13 @@ class ClientTests(unittest.TestCase):
             },
         )
 
+    def test_posts_accept_each_source(self):
+        for source in ("x", "vk", "telegram", "official", "website"):
+            self.fetch.return_value = batch([])
+            self.api.posts(platform=source)
+            target = urlsplit(self.send.call_args.args[1])
+            self.assertEqual(parse_qs(target.query), {"platform": [source]})
+
     def test_pages_are_lazy_resumable_and_bounded(self):
         self.fetch.side_effect = [batch([{"id": "a"}], "b"), batch([{"id": "b"}], "c"), batch()]
         pages = self.api.pages("posts", max_pages=2, platform="x")

@@ -17,6 +17,7 @@ _HOST = "world-pol.com"
 _ROOT = "/api/v1/"
 _MAX_BYTES = 96 * 1024 * 1024
 _RESOURCE = Literal["people", "institutions", "posts"]
+_PLATFORMS = ("x", "bluesky", "facebook", "instagram", "vk", "telegram", "official", "website")
 _Record = dict[str, Any]
 
 
@@ -123,7 +124,7 @@ class WorldPol:
                 headers={
                     "Authorization": "Bearer " + self._key,
                     "Accept": "application/json",
-                    "User-Agent": "world-pol-python/1.0.0",
+                    "User-Agent": "world-pol-python/1.1.0",
                 },
             )
             response = connection.getresponse()
@@ -224,8 +225,8 @@ class WorldPol:
         """Read public posts. The start and end dates are inclusive UTC calendar days."""
         if person_id is not None:
             _positive(person_id, "person_id")
-        if platform is not None and platform not in ("x", "bluesky", "facebook", "instagram"):
-            raise ValueError("platform must be x, bluesky, facebook or instagram.")
+        if platform is not None and platform not in _PLATFORMS:
+            raise ValueError("platform must be one of: " + ", ".join(_PLATFORMS) + ".")
         start, end = _day(since), _day(until)
         if start and end and start > end:
             raise ValueError("since must be on or before until.")
